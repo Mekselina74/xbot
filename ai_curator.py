@@ -18,6 +18,19 @@ MODELS_TO_TRY = [
     "gemini-3.1-flash-lite"
 ]
 
+_GEMINI_CLIENT = None
+
+
+def get_gemini_client():
+    """Tek bir paylaşımlı Gemini istemcisi döndürür (bellek sızıntısını ve açık soket birikimini önler)."""
+    global _GEMINI_CLIENT
+    if _GEMINI_CLIENT is None:
+        api_key = os.getenv("GEMINI_API_KEY")
+        if not api_key:
+            raise ValueError("GEMINI_API_KEY bulunamadı!")
+        _GEMINI_CLIENT = genai.Client(api_key=api_key)
+    return _GEMINI_CLIENT
+
 
 def generate_with_fallback(client, prompt, config):
     """Herhangi bir modelde geçici yoğunluk (503) olursa anında yedek modele geçer."""
@@ -42,11 +55,7 @@ def select_and_craft_tweet(candidates, preferred_category=None):
     """
     Haber adayları arasından en etkili olanı seçer ve kısa, vurucu Türkçe tweet metni üretir.
     """
-    api_key = os.getenv("GEMINI_API_KEY")
-    if not api_key:
-        raise ValueError("GEMINI_API_KEY bulunamadı!")
-
-    client = genai.Client(api_key=api_key)
+    client = get_gemini_client()
 
     items_text = ""
     for idx, item in enumerate(candidates[:20]):
@@ -107,11 +116,7 @@ def generate_viral_quote_comment(tweet_candidate):
     X Türkiye'de viral olan bir tweet için alıntı (Quote Tweet) yorumu üretir.
     Samimi, zekice, esprili veya düşündürücü Twitter TR üslubunu kullanır.
     """
-    api_key = os.getenv("GEMINI_API_KEY")
-    if not api_key:
-        raise ValueError("GEMINI_API_KEY bulunamadı!")
-
-    client = genai.Client(api_key=api_key)
+    client = get_gemini_client()
 
     system_instruction = (
         "Sen Twitter/X Türkiye gündemini çok iyi takip eden, mizahı kuvvetli, zeki ve samimi bir sosyal medya kullanıcısısın. "

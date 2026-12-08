@@ -3,6 +3,7 @@ X (Twitter) Paylaşım İstemcisi (Standart Tweet ve Alıntı Tweet Desteği)
 """
 import os
 import sys
+import gc
 import logging
 import asyncio
 
@@ -11,7 +12,7 @@ if sys.platform == "win32":
     asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
 
 from twikit import Client
-from config import load_client_cookies
+from config import load_client_cookies, close_twitter_client
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
 
@@ -22,10 +23,10 @@ async def async_post_tweet(tweet_text: str, attachment_url: str | None = None):
     """
     client = Client(language="tr-TR", impersonate="chrome124")
 
-    # Çerezleri doğrudan yükle (bellekten veya yerel dosyadan)
-    load_client_cookies(client)
-
     try:
+        # Çerezleri doğrudan yükle (bellekten veya yerel dosyadan)
+        load_client_cookies(client)
+
         logging.info("Tweet paylaşılıyor...")
         logging.info(f"Tweet metni: {tweet_text}")
         if attachment_url:
@@ -56,6 +57,9 @@ async def async_post_tweet(tweet_text: str, attachment_url: str | None = None):
     except Exception as e:
         logging.error(f"Tweet atılırken hata meydana geldi: {e}")
         raise
+    finally:
+        await close_twitter_client(client)
+        gc.collect()
 
 
 def post_tweet(tweet_text: str, attachment_url: str | None = None):

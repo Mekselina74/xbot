@@ -42,6 +42,30 @@ def load_client_cookies(client):
     )
 
 
+async def close_twitter_client(client):
+    """
+    Twikit / curl_cffi oturumlarını ve bellekte tutulan büyük HTML önbelleğini temizler.
+    Render 512MB RAM sınırının aşılmasını (bellek sızıntısını) önler.
+    """
+    if client is None:
+        return
+    try:
+        if getattr(client, "_curl_session", None) is not None:
+            await client._curl_session.close()
+    except Exception as e:
+        logging.debug(f"curl_session kapatma uyarısı: {e}")
+    try:
+        if getattr(client, "http", None) is not None:
+            await client.http.aclose()
+    except Exception as e:
+        logging.debug(f"httpx kapatma uyarısı: {e}")
+    try:
+        if getattr(client, "client_transaction", None) is not None:
+            client.client_transaction.home_page_response = None
+    except Exception:
+        pass
+
+
 # Takip edilecek RSS kaynakları (Kategorilere ayrılmış)
 RSS_SOURCES = {
     "tech": [

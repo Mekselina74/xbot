@@ -1,8 +1,10 @@
 """
 RSS Haber Toplayıcı Modülü
 """
+import gc
 import json
 import logging
+import urllib.request
 from datetime import datetime
 from bs4 import BeautifulSoup
 import feedparser
@@ -34,8 +36,10 @@ def clean_html(raw_html):
     """HTML etiketlerini temizleyip düz metin bırakır."""
     if not raw_html:
         return ""
-    soup = BeautifulSoup(raw_html, "html.parser")
-    return soup.get_text(separator=" ", strip=True)
+    soup = BeautifulSoup(raw_html[:4000], "html.parser")
+    text = soup.get_text(separator=" ", strip=True)
+    soup.decompose()
+    return text
 
 
 def fetch_candidate_news(category=None, limit_per_source=5):
@@ -52,7 +56,14 @@ def fetch_candidate_news(category=None, limit_per_source=5):
         for source in RSS_SOURCES[cat]:
             try:
                 logging.info(f"Haberler çekiliyor: {source['name']} ({cat})")
-                feed = feedparser.parse(source["url"])
+                req = urllib.request.Request(
+                    source["url"],
+                    headers={"User-Agent": "Mozilla/5.0 (compatible; XNewsBot/1.0)"}
+                )
+                with urllib.request.urlopen(req, timeout=15) as resp:
+                    raw_bytes = resp.read(1_500_000)  # Maksimum 1.5 MB oku (dev XML bellek şişmesini önler)
+                feed = feedparser.parse(raw_bytes)
+                del raw_bytes
 
                 for entry in feed.entries[:limit_per_source]:
                     link = entry.get("link", "").strip()
@@ -61,7 +72,7 @@ def fetch_candidate_news(category=None, limit_per_source=5):
 
                     title = entry.get("title", "").strip()
                     summary_raw = entry.get("summary", "") or entry.get("description", "")
-                    summary = clean_html(summary_raw)
+                    summary = clean_html(summary_raw)[:500]
 
                     # Boş veya çok kısa içerikleri atla
                     if len(title) < 10:
@@ -75,8 +86,10 @@ def fetch_candidate_news(category=None, limit_per_source=5):
                         "link": link,
                         "published": entry.get("published", "")
                     })
+                del feed
             except Exception as e:
                 logging.error(f"RSS hatası ({source['name']}): {e}")
 
+    gc.collect()
     logging.info(f"Toplam {len(candidates)} adet paylaşılmamış yeni haber bulundu.")
     return candidates

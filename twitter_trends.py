@@ -1,10 +1,11 @@
 """
 X (Twitter) Canlı Trendler, Kategori Bazlı Viral Tweetler ve Özel Hesap Takipçisi
 """
+import gc
 import random
 import logging
 from twikit import Client
-from config import SPECIAL_ACCOUNTS, load_client_cookies
+from config import SPECIAL_ACCOUNTS, load_client_cookies, close_twitter_client
 from rss_fetcher import load_history
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
@@ -25,12 +26,11 @@ async def fetch_user_tweets(screen_name="turkce_dusun", limit=5):
     Belirli bir X kullanıcısının son tweetlerini çeker.
     """
     client = Client(language="tr-TR", impersonate="chrome124")
-    load_client_cookies(client)
-
     history = set(load_history())
     candidates = []
 
     try:
+        load_client_cookies(client)
         logging.info(f"@{screen_name} kullanıcısının son tweetleri alınıyor...")
         user = await client.get_user_by_screen_name(screen_name)
         tweets = await user.get_tweets("Tweets", count=10)
@@ -59,6 +59,9 @@ async def fetch_user_tweets(screen_name="turkce_dusun", limit=5):
 
     except Exception as e:
         logging.error(f"Kullanıcı tweetleri çekilirken hata (@{screen_name}): {e}")
+    finally:
+        await close_twitter_client(client)
+        gc.collect()
 
     logging.info(f"@{screen_name} hesabından {len(candidates)} adet yeni tweet bulundu.")
     return candidates
@@ -71,12 +74,12 @@ async def fetch_viral_turkish_tweets(category=None, limit=15):
     Belirtilmemişse canlı Trend Topic (TT) listesini tarar.
     """
     client = Client(language="tr-TR", impersonate="chrome124")
-    load_client_cookies(client)
-
     history = set(load_history())
     candidates = []
 
     try:
+        load_client_cookies(client)
+
         # 1. Kategori bazlı arama
         if category and category in CATEGORY_QUERIES:
             query = CATEGORY_QUERIES[category]
@@ -122,7 +125,7 @@ async def fetch_viral_turkish_tweets(category=None, limit=15):
                 selected_topics.append(name)
 
             random.shuffle(selected_topics)
-            topics_to_scan = selected_topics[:8]
+            topics_to_scan = selected_topics[:5]
 
             for topic in topics_to_scan:
                 try:
@@ -160,6 +163,9 @@ async def fetch_viral_turkish_tweets(category=None, limit=15):
 
     except Exception as e:
         logging.error(f"Viral tweetler çekilirken hata: {e}")
+    finally:
+        await close_twitter_client(client)
+        gc.collect()
 
     random.shuffle(candidates)
     logging.info(f"Toplam {len(candidates)} adet viral tweet adayı toplandı.")

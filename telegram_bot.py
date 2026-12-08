@@ -5,6 +5,7 @@ X (Twitter) Telegram Onay ve Yönetim Botu
 - Kullanıcının Kendi Yorumunu Yazarak Alıntılama Desteği
 """
 import os
+import gc
 import sys
 import uuid
 import logging
@@ -67,12 +68,35 @@ logging.basicConfig(level=logging.INFO, format="%(asctime)s - %(levelname)s - %(
 TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
 ALLOWED_CHAT_ID = os.getenv("TELEGRAM_CHAT_ID")
 
-# Bellek nesneleri
+# Bellek nesneleri (sınırsız büyümeyi önlemek için limitli tutulur)
+MAX_PENDING_DRAFTS = 30
+MAX_SEEN_ITEMS = 200
+
 PENDING_DRAFTS = {}     # {draft_id: {type: 'news'|'viral', text: ..., url: ..., ...}}
 USER_STATES = {}        # {chat_id: {draft_id: ..., mode: 'quote'|'news'}}
 CUSTOM_COMMENTS = {}    # {draft_id: user_comment_text}
 SEEN_VIRAL_IDS = set()  # Kullanıcıya gösterilen ve "Başka Bul" denilen tweetler
 SEEN_NEWS_URLS = set()  # Kullanıcıya gösterilen ve "Başka Bul" denilen haberler
+
+
+def prune_memory_caches():
+    """Uzun süreli çalışmada (7/24 Render) bellek şişmesini önlemek için eski taslakları temizler."""
+    while len(PENDING_DRAFTS) > MAX_PENDING_DRAFTS:
+        oldest_key = next(iter(PENDING_DRAFTS))
+        PENDING_DRAFTS.pop(oldest_key, None)
+        CUSTOM_COMMENTS.pop(oldest_key, None)
+
+    while len(CUSTOM_COMMENTS) > MAX_PENDING_DRAFTS:
+        oldest_key = next(iter(CUSTOM_COMMENTS))
+        CUSTOM_COMMENTS.pop(oldest_key, None)
+
+    if len(SEEN_VIRAL_IDS) > MAX_SEEN_ITEMS:
+        SEEN_VIRAL_IDS.clear()
+
+    if len(SEEN_NEWS_URLS) > MAX_SEEN_ITEMS:
+        SEEN_NEWS_URLS.clear()
+
+    gc.collect()
 
 
 def check_auth(update: Update) -> bool:
@@ -149,6 +173,8 @@ async def send_special_account_draft(chat_id: int, context: ContextTypes.DEFAULT
     except Exception as e:
         logging.error(f"Özel hesap taslak hatası: {e}")
         await context.bot.send_message(chat_id=chat_id, text=f"❌ Hata: {str(e)[:200]}")
+    finally:
+        prune_memory_caches()
 
 
 async def send_viral_draft(chat_id: int, context: ContextTypes.DEFAULT_TYPE, category=None):
@@ -221,6 +247,8 @@ async def send_viral_draft(chat_id: int, context: ContextTypes.DEFAULT_TYPE, cat
     except Exception as e:
         logging.error(f"Viral taslak hatası: {e}")
         await context.bot.send_message(chat_id=chat_id, text=f"❌ Hata: {str(e)[:200]}")
+    finally:
+        prune_memory_caches()
 
 
 async def send_news_draft(chat_id: int, context: ContextTypes.DEFAULT_TYPE, category=None):
@@ -282,6 +310,8 @@ async def send_news_draft(chat_id: int, context: ContextTypes.DEFAULT_TYPE, cate
     except Exception as e:
         logging.error(f"Haber taslağı hatası: {e}")
         await context.bot.send_message(chat_id=chat_id, text=f"❌ Hata: {str(e)[:200]}")
+    finally:
+        prune_memory_caches()
 
 
 async def start_command(update: Update, context: ContextTypes.DEFAULT_TYPE):
