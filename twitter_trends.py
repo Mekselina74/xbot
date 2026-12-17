@@ -5,6 +5,7 @@ import gc
 import random
 import logging
 from twikit import Client
+from twikit.errors import InvalidSession, Unauthorized
 from config import SPECIAL_ACCOUNTS, load_client_cookies, close_twitter_client
 from rss_fetcher import load_history
 
@@ -57,6 +58,12 @@ async def fetch_user_tweets(screen_name="turkce_dusun", limit=5):
             if len(candidates) >= limit:
                 break
 
+    except (InvalidSession, Unauthorized) as e:
+        logging.error(f"X oturumu geçersiz (@{screen_name}): {e}")
+        raise RuntimeError(
+            "X (Twitter) oturum çerezlerinin (cookies) süresi dolmuş veya reddedilmiş! "
+            "Tarayıcıdan güncel 'auth_token' ve 'ct0' değerlerini alıp Render'daki TWITTER_COOKIES değişkenini güncelleyin."
+        ) from e
     except Exception as e:
         logging.error(f"Kullanıcı tweetleri çekilirken hata (@{screen_name}): {e}")
     finally:
@@ -161,6 +168,12 @@ async def fetch_viral_turkish_tweets(category=None, limit=15):
                 if len(candidates) >= limit:
                     break
 
+    except (InvalidSession, Unauthorized) as e:
+        logging.error(f"X oturumu geçersiz: {e}")
+        raise RuntimeError(
+            "X (Twitter) oturum çerezlerinin (cookies) süresi dolmuş veya reddedilmiş! "
+            "Tarayıcıdan güncel 'auth_token' ve 'ct0' değerlerini alıp Render'daki TWITTER_COOKIES değişkenini güncelleyin."
+        ) from e
     except Exception as e:
         logging.error(f"Viral tweetler çekilirken hata: {e}")
     finally:
